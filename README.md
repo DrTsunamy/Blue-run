@@ -35,8 +35,12 @@ that pulls in nearby pearls.
 ## Tech & security notes
 
 - three.js r128 from CDN, **pinned with Subresource Integrity (SRI)** hashes and a
-  fallback CDN; a strict `Content-Security-Policy` meta tag limits scripts to those hosts
-- No analytics, no cookies, no network calls besides the CDN libraries and Google Fonts
+  fallback CDN; a `Content-Security-Policy` meta tag
+  allows only that exact three.js version and the page's own inline scripts, by SHA-256 hash
+- **After editing any inline script in `index.html`, run `node tools/update-csp.mjs`** to refresh
+  the hashes, or the browser will block the changed script
+- No analytics, no cookies. Network requests: the CDN libraries, Google Fonts, and optional
+  level-intro videos (`lv0.mp4` to `lv4.mp4`, same folder; the game skips any that are missing)
 - Unhandled startup errors are rendered with `textContent` (no HTML injection)
 - WebGL with 2K soft shadows, ACES tone mapping and a post-processing chain:
   Unreal-style bloom → custom underwater refraction & chromatic aberration shader → FXAA

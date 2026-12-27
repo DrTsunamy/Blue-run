@@ -2,7 +2,8 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- Edited an inline script? Run: node tools/update-csp.mjs (otherwise the browser blocks it) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UvWnd8xLdbYEtYVYvXRps+T81Oikv3g4S69/ZfHz8nI=' 'sha256-Txm2c8JAuqPDnn+lYCXUvH28JBfQHqkQjoSFc1e3b0I=' 'sha256-BZpQRxoOh5hd0mvY2QrGKo2AoacP2J5LAWxETL+oBOM=' 'sha256-g4CypF1/qAeAMSnnsKJK7pBUE7JcnZsaR4mS9yHpcOY=' 'sha256-cY5Hw538XfGSdjYFcaffPePpebeqYw1V8pJ97/F0yrk=' https://cdn.jsdelivr.net/npm/three@0.128.0/ https://unpkg.com/three@0.128.0/build/three.min.js; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Blue Run – Underwater Odyssey</title>
   <style>
@@ -466,7 +467,7 @@ const C = {
 let S;
 function resetState() {
   return {
-    on:false, score:0, pearls:0, speed:C.baseSpeed, lane:1, tgtLane:1,
+    on:false, score:0, bonus:0, pearls:0, speed:C.baseSpeed, lane:1, tgtLane:1,
     level:0, dist:0, charge:0, charging:false, boost:false, boostT:0,
     combo:0, comboT:0, shakeT:0, shakeAmp:0, dead:false,
     lives:3, invincible:false, invincibleT:0, shieldActive:false, shieldT:0,
@@ -486,6 +487,9 @@ function resetState() {
   };
 }
 S = resetState();
+// Score = distance + bonus. Award points only through addScore: the main loop
+// recomputes S.score every frame, so points added to S.score directly are lost.
+function addScore(pts){ S.bonus+=pts; S.score+=pts; }
 
 // ─── THREE ───
 const box = document.getElementById('game-container');
@@ -1777,6 +1781,7 @@ function initWorld(){
 
 // ─── INPUT ───
 const keys={};
+const DEV=location.protocol==='file:'||['localhost','127.0.0.1'].includes(location.hostname);
 let txStart=0, tyStart=0, prevTgtLane=1;
 document.addEventListener('keydown',e=>{
   keys[e.code]=true;
@@ -1787,8 +1792,8 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&player.userData.grounded&&!S.charging){S.charging=true;document.getElementById('charge-wrap').classList.add('show');}
   else if(e.code==='Space'&&!player.userData.grounded){S.jumpBufT=0.18;} // jump buffering
   if((e.code==='ArrowDown'||e.code==='KeyS')&&!player.userData.grounded){player.userData.vy=Math.min(player.userData.vy,-30);S.fastFall=true;}
-  // DEV: skip ahead to test later levels (Shift+K)
-  if(e.code==='KeyK'&&e.shiftKey){S.dist+=250;}
+  // DEV: skip ahead to test later levels (Shift+K) — local copies only, never on the live site
+  if(DEV&&e.code==='KeyK'&&e.shiftKey){S.dist+=250;}
 });
 document.addEventListener('keyup',e=>{
   keys[e.code]=false;
@@ -2020,7 +2025,7 @@ function endGame(){
   const scores=saveScore(S.score);
   const best=scores[0];
   $fb.textContent=(S.score>=best&&S.score>0?'★ NEW BEST: ':'BEST: ')+best;
-  $hsl.innerHTML='';
+  $hsl.textContent='';
   scores.slice(0,3).forEach((sc,i)=>{
     const row=document.createElement('div');row.className='hs-row'+(sc===S.score?' hs-new':'');
     row.textContent=['🥇','🥈','🥉'][i]+' '+sc;$hsl.appendChild(row);
@@ -2096,7 +2101,7 @@ function updateKraken(dt,t){
   huntShadow.material.opacity=0.16+0.08*Math.sin(t*0.5);
   // Survival bonus: +50/s while hunted
   S.survT+=dt;
-  if(S.survT>=1){ S.survT-=1; S.score+=50; }
+  if(S.survT>=1){ S.survT-=1; addScore(50); }
   // ── Tentacle slam scheduling ──
   S.krakenAtkT-=dt;
   if(S.krakenAtkT<=0){
@@ -2229,7 +2234,7 @@ function loop(now){
     S.dist+=spd*dt;
     if(S.timeSlowT>0){ S.timeSlowT-=dt; spd*=0.75; if(S.timeSlowT<=0)$slb.classList.remove('show'); }
     S.speed=Math.min(C.maxSpeed,S.speed+C.speedUp*dt);
-    S.score=Math.floor(S.dist)+S.pearls*10;
+    S.score=Math.floor(S.dist)+S.bonus;
 
     // Boost
     if(S.boost){S.boostT-=dt;if(S.boostT<=0){S.boost=false;$bo.classList.remove('show');}}
@@ -2553,7 +2558,7 @@ function loop(now){
         if(ndx<2.0 && ndy<2.4 && !S.invincible){
           S.nearMisses++;
           let pts=10*Math.max(1,Math.min(6,S.combo)); if(S.x2)pts*=2;
-          S.score+=pts;
+          addScore(pts);
           SFX.nearMiss();
           showPop('CLOSE! +'+pts,innerWidth/2,innerHeight*0.42,'#aaffee');
           cam.fov+=2.5;
@@ -2590,13 +2595,13 @@ function loop(now){
         const screenX=innerWidth/2, screenY=innerHeight/2;
         if(c.userData.kind==='pearl'){
           S.pearls++;
-          let pts=25*mult; if(S.shrinkT>0)pts+=5; if(S.x2)pts*=2; S.score+=pts;
+          let pts=25*mult; if(S.shrinkT>0)pts+=5; if(S.x2)pts*=2; addScore(pts);
           SFX.collect(mult);
           PS.burst(c.position.clone(),[0xffffff,0xddeeff,0xb8b8ff,0xaaccff],12,4,4);
           showPop('+'+pts,screenX,screenY,'#d8eeff');
           popB('lives-badge');
         } else if(c.userData.kind==='gold'){
-          let pts=100*mult; if(S.x2)pts*=2; S.score+=pts;
+          let pts=100*mult; if(S.x2)pts*=2; addScore(pts);
           SFX.gold();
           PS.burst(c.position.clone(),[0xffd700,0xff8800,0xffff00,0xffffff],18,5,5);
           showPop('+'+pts,screenX,screenY,'#ffd700');
